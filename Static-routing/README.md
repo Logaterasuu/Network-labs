@@ -1,10 +1,6 @@
 # Static routing lab
 
-A beginner lab from my networking course: three virtual machines, where one acts as a router between two separate networks.
-
-## Goal
-
-Make VM1 and VM3, which sit in different networks, able to reach each other by sending their traffic through VM2. When `ping` works in both directions, the lab is done.
+Three VMs in VMware, where VM2 works as a router between two networks. VM1 and VM3 cannot reach each other until VM2 forwards traffic between them, and the lab is done when `ping` works in both directions.
 
 ## Topology
 
@@ -22,97 +18,99 @@ VM1                      VM2 (router)                    VM3
 | VM2 | 2 | 192.168.1.20/24 and 192.168.2.20/24 | intnet1 and intnet2 |
 | VM3 | 1 | 192.168.2.30/24 | intnet2 |
 
-`intnet1` and `intnet2` are LAN Segments in VMware Workstation: private virtual networks that exist only between the VMs connected to them. A VM on a LAN Segment has no internet access.
-
-## Concepts used in this lab
-
-**Why VM1 and VM3 cannot talk directly.** They are in different networks (192.168.1.0/24 and 192.168.2.0/24). A device only delivers directly to addresses in its own network. Everything else must be handed to a router.
-
-**Router.** VM2 has one network card in each network, so it can receive a packet from one side and send it out on the other. By default Linux does not forward packets between its network cards, so forwarding has to be switched on (`net.ipv4.ip_forward=1`).
-
-**Connected route.** When an interface gets an IP address, Linux automatically adds a route for that network, for example `192.168.1.0/24 dev eth0`. There is no `via`, because the network is directly attached and the device delivers the packet itself.
-
-**Default route.** VM1 and VM3 know only their own network. A default route (`default via <gateway>`) says "send everything else to this router". The gateway must be an address inside the machine's own network, so VM1 uses VM2's address 192.168.1.20 and VM3 uses VM2's address 192.168.2.20.
-
-**`via` and `dev`.** `via` is the next hop (the router that receives the packet). `dev` is the machine's own interface that the packet leaves through.
-
-**Both directions.** A ping needs a route there and a route back. That is why VM1 and VM3 both need a default route, and why both are tested.
-
 ## Steps
 
-Tick the boxes when done, and add a short note and a screenshot for each step.
+### 1. Three VMs
 
-- [x] 1. Create three VMs (full clones of one Ubuntu VM) and name them VM1, VM2 and VM3
-- [x] 2. Create LAN Segments `intnet1` and `intnet2` and connect the network cards as in the table above
-- [ ] 3. Set the IP addresses
-- [ ] 4. Enable forwarding on VM2
-- [ ] 5. Add a default route on VM1 and on VM3
-- [ ] 6. Test with ping in both directions
+Three full clones of one Ubuntu VM. I keep the original untouched as a "mother clone" for making new clones.
 
-### Step 1: Three VMs
+![VMware library with the three lab VMs](screenshots/01-vm-library.png)
 
-I made three full clones of one Ubuntu VM and named them VM1, VM2 and VM3. I keep the original as an untouched "mother clone" that I only use for making new clones, so I can always start over from a clean machine. A full clone is an independent copy, so a change in one VM does not affect the others.
+### 2. LAN Segments and network cards
 
-![VMware library with the three lab VMs and the untouched mother clone](screenshots/01-vm-library.png)
-
-### Step 2: LAN Segments and network cards
-
-I created two LAN Segments in VMware, `intnet1` and `intnet2`, and connected the network cards as in the table above:
-
-- VM1 has one card on `intnet1`.
-- VM3 has one card on `intnet2`.
-- VM2 has two cards: the first on `intnet1` and the second on `intnet2`.
-
-VM2 needs two network cards because it is the router. A router must sit in both networks to receive a packet from one side and send it out on the other. Without it, `intnet1` and `intnet2` would be two separate networks with no connection between them.
-
-Once the cards are in a LAN Segment the VMs have no internet access. The segments are private networks that exist only between the VMs, and they are not connected to the host computer's network. That is fine for this lab, because the goal is only for VM1 and VM3 to reach each other.
-
-VM2, first network card on `intnet1`:
+A VMware LAN Segment is a private network that exists only between the VMs connected to it. I made `intnet1` and `intnet2`. VM2 has two cards, one in each, because a router has to sit in both networks. The VMs have no internet access in a LAN Segment, which is fine for this lab.
 
 ![VM2 network adapter 1 on intnet1](screenshots/02-vm2-adapter1-intnet1.png)
-
-VM2, second network card on `intnet2`:
-
 ![VM2 network adapter 2 on intnet2](screenshots/03-vm2-adapter2-intnet2.png)
 
-### Commands (plan)
+### 3. IP addresses
 
-First find the interface names with `ip a` (they can be `ens33`, `ens160`, `eth0` and so on). In the commands below, `<iface>` is the name of the interface that belongs to that network.
+I found the card names with `ip a` (on VM2 I matched the MAC addresses with the ones in VMware to see which card is on which network).
 
 ```bash
 # VM1
-sudo ip addr add 192.168.1.10/24 dev <iface>
-sudo ip link set <iface> up
-sudo ip route add default via 192.168.1.20
+sudo ip addr add 192.168.1.10/24 dev ens33
+sudo ip link set ens33 up
 
-# VM2 (router): one address per card
-sudo ip addr add 192.168.1.20/24 dev <iface-intnet1>
-sudo ip addr add 192.168.2.20/24 dev <iface-intnet2>
-sudo ip link set <iface-intnet1> up
-sudo ip link set <iface-intnet2> up
-sudo sysctl -w net.ipv4.ip_forward=1
+# VM2: ens33 is on intnet1, ens37 is on intnet2
+sudo ip addr add 192.168.1.20/24 dev ens33
+sudo ip addr add 192.168.2.20/24 dev ens37
+sudo ip link set ens33 up
+sudo ip link set ens37 up
 
 # VM3
-sudo ip addr add 192.168.2.30/24 dev <iface>
-sudo ip link set <iface> up
+sudo ip addr add 192.168.2.30/24 dev ens33
+sudo ip link set ens33 up
+```
+
+Linux adds the route for a directly connected network by itself (`192.168.1.0/24 dev ens33 proto kernel scope link`), so I did not have to add any. VM2 reached VM1 with ping:
+
+![VM2 with both addresses and a ping to VM1](screenshots/05-vm2-ip.png)
+
+**Problem: the address kept disappearing.** Ubuntu kept showing "Connection failed", and sometimes the address I had set was gone. NetworkManager tries to get an address with DHCP, there is no DHCP server in a LAN Segment, and when it retries it can overwrite addresses set by hand. I stopped it on all three VMs and set the addresses again:
+
+```bash
+sudo systemctl stop NetworkManager
+```
+
+It starts again after a reboot, so this has to be repeated if a VM is restarted.
+
+### 4. Enable forwarding on VM2
+
+Linux does not pass packets between its network cards by default, so VM2 dropped anything not meant for itself. Turning on IP forwarding makes it a router:
+
+```bash
+cat /proc/sys/net/ipv4/ip_forward     # 0 = off
+sudo sysctl -w net.ipv4.ip_forward=1
+cat /proc/sys/net/ipv4/ip_forward     # 1 = on
+```
+
+![VM2 before and after enabling forwarding](screenshots/07-vm2-forwarding.png)
+
+### 5. Default routes on VM1 and VM3
+
+VM1 and VM3 only know their own network. A default route tells them to send everything else to VM2. The gateway has to be an address in their own network, so each points at VM2's address on its side.
+
+```bash
+# VM1
+sudo ip route add default via 192.168.1.20
+
+# VM3
 sudo ip route add default via 192.168.2.20
 ```
 
-Settings made with `ip addr add`, `ip route add` and `sysctl -w` are temporary and disappear after a reboot.
+![Routing table on VM1](screenshots/08-vm1-default-route.png)
+![Routing table on VM3](screenshots/09-vm3-default-route.png)
 
-### Checking
+### 6. Test with ping
 
 ```bash
-ip a              # does the interface have the right address?
-ip route          # are the connected route and the default route there?
-ping 192.168.2.30 # from VM1
-ping 192.168.1.10 # from VM3
+ping -c 3 192.168.2.30     # on VM1
+ping -c 3 192.168.1.10     # on VM3
 ```
+
+![Ping from VM1 to VM3](screenshots/10-ping-vm1-to-vm3.png)
+![Ping from VM3 to VM1](screenshots/11-ping-vm3-to-vm1.png)
 
 ## Result
 
-_To fill in after the test: the ping output from VM1 and VM3 and the routing tables (`ip route`) from all three machines. Add screenshots in the `screenshots` folder._
+Ping works in both directions with 0% packet loss. The `ttl` in the replies is 63, while a direct neighbour gave 64. Each router decreases the TTL by one, so this shows the packets passed through exactly one router, VM2.
+
+A packet from VM1 to VM3 goes: VM1's default route sends it to VM2, VM2 looks up `192.168.2.30` and finds its connected route `192.168.2.0/24 dev ens37`, and sends it straight to VM3. The reply takes the same way back.
 
 ## What I learned
 
-_To fill in with my own words, and what was difficult or went wrong._
+- A device only delivers directly inside its own network. Everything else goes to a gateway through the default route.
+- IP forwarding is what turns a Linux machine into a router. It is not NAT.
+- A ping needs a route in both directions.
+- NetworkManager can overwrite addresses that are set by hand.
