@@ -8,7 +8,7 @@ Projects from my networking course (YH IT security specialist programme). I use 
 |---|---|---|
 | [Static routing](Static-routing/) | Three VMs in VMware where one acts as a router between two networks. Static routes and IP forwarding, tested with ping. | Done |
 | [Wireshark capture](Wireshark-capture/) | My own attempt at capturing packets on my home network, to get familiar with packet sniffers. | Planned |
-| [iBGP routing](iBGP-routing/) | Two routers that share their networks with each other using iBGP and FRRouting, so that two hosts can reach each other without manual routes on the routers. | In progress |
+| [iBGP routing](iBGP-routing/) | Two routers that share their networks with each other using iBGP and FRRouting, so that two hosts can reach each other without manual routes on the routers. | Done |
 
 ## About this repo
 
