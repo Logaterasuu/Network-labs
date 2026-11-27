@@ -1,0 +1,4 @@
+# Wireshark captures can contain private data, add deliberately with git add -f
+*.pcapng
+*.pcap
+Thumbs.db

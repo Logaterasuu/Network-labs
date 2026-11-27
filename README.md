@@ -1,0 +1,1 @@
+Projects i have worked for my network course. Trying to familiarise myself with documentation and explain my thinking with how i set things up.
