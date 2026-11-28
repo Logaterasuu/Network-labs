@@ -7,7 +7,7 @@ Projects from my networking course (YH IT security specialist programme). I use 
 | Lab | What it is | Status |
 |---|---|---|
 | [Static routing](Static-routing/) | Three VMs in VMware where one acts as a router between two networks. Static routes and IP forwarding, tested with ping. | Done |
-| [Wireshark capture](Wireshark-capture/) | My own attempt at capturing packets on my home network, to get familiar with packet sniffers. | Planned |
+| [Wireshark capture](Wireshark-capture/) | Capturing traffic on my own computer with Wireshark to see ARP, DHCP and the TCP handshake in real traffic. | In progress |
 | [iBGP routing](iBGP-routing/) | Two routers that share their networks with each other using iBGP and FRRouting, so that two hosts can reach each other without manual routes on the routers. | Done |
 
 ## About this repo
@@ -18,4 +18,4 @@ Projects from my networking course (YH IT security specialist programme). I use 
 
 ## Tools
 
-VMware Workstation, Ubuntu, the Linux `ip` tools and, later, Wireshark.
+VMware Workstation, Ubuntu, the Linux `ip` tools, FRRouting and Wireshark.
