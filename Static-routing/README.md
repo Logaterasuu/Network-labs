@@ -1,6 +1,11 @@
 # Static routing lab
 
-Three VMs in VMware, where VM2 works as a router between two networks. VM1 and VM3 cannot reach each other until VM2 forwards traffic between them, and the lab is done when `ping` works in both directions.
+## At a glance
+
+- **Goal:** Make two machines in different networks reach each other through a Linux router.
+- **Result:** Ping works in both directions. A TTL of 63 shows that the packets pass exactly one router.
+- **Skills:** IP addressing, static and default routes, IP forwarding on Linux, reading routing tables, troubleshooting (NetworkManager overwriting addresses).
+- **Tools:** VMware Workstation (LAN Segments), Ubuntu, `ip`, `ping`.
 
 ## Topology
 

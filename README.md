@@ -1,21 +1,27 @@
 # Network labs
 
-Projects from my networking course (YH IT security specialist programme). I use this repo to practise documenting my work and explaining my thinking as I set things up. The labs are built in my own virtual machines.
+Hands-on labs from my networking course (YH IT security specialist programme). Each lab is built in my own virtual machines or on my own network and documented with commands and screenshots.
+
+## Skills shown in this repo
+
+- **Routing:** static and default routes, IP forwarding, dynamic routing with iBGP
+- **Network analysis:** packet capture and analysis with Wireshark (ARP, DHCP, TCP)
+- **Linux networking:** `ip`, `sysctl`, `ping`, FRRouting (`vtysh`)
+- **Lab building:** VMware Workstation, LAN Segments, labs with up to four VMs
+- **Troubleshooting:** reading routing tables, finding why a ping fails, fixing addresses that disappear
+- **Documentation and security awareness:** Git and GitHub, step-by-step READMEs, no private data in screenshots or captures
 
 ## Labs
 
-| Lab | What it is | Status |
+| Lab | What I did | Main skills |
 |---|---|---|
-| [Static routing](Static-routing/) | Three VMs in VMware where one acts as a router between two networks. Static routes and IP forwarding, tested with ping. | Done |
-| [Wireshark capture](Wireshark-capture/) | Capturing traffic on my own computer with Wireshark to see ARP, DHCP and the TCP handshake in real traffic. | In progress |
-| [iBGP routing](iBGP-routing/) | Two routers that share their networks with each other using iBGP and FRRouting, so that two hosts can reach each other without manual routes on the routers. | Done |
+| [Static routing](Static-routing/) | Three VMs where one acts as a router between two networks, tested with ping | Static routes, IP forwarding, troubleshooting |
+| [iBGP routing](iBGP-routing/) | Four VMs where two routers learn each other's networks with iBGP and FRRouting | BGP, FRRouting, multi-network design |
+| [Wireshark capture](Wireshark-capture/) | Captured ARP, DHCP and a TCP handshake on my own network | Packet analysis, ARP, DHCP, TCP |
 
-## About this repo
+Each lab starts with an **At a glance** summary of the goal, the result, the skills and the tools, followed by the steps with commands and screenshots.
 
-- Each lab has its own folder with a README that walks through the steps, the commands I used and screenshots.
-- Labs are added as I complete them, so the list above grows over time.
-- Capture files (`.pcap`, `.pcapng`) are ignored by git, because they can contain private data. I add them on purpose only after checking them.
+## Notes
 
-## Tools
-
-VMware Workstation, Ubuntu, the Linux `ip` tools, FRRouting and Wireshark.
+- Capture files (`.pcap`, `.pcapng`) are ignored by git, because they can contain private data.
+- More labs are added as I complete them.

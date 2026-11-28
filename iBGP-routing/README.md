@@ -1,6 +1,11 @@
 # iBGP routing lab
 
-Four VMs in VMware: two hosts and two routers running FRRouting. The goal is that the hosts can reach each other without any static routes between their networks. The routers should learn the networks from each other with BGP instead. Both routers use the same AS number, which makes it iBGP.
+## At a glance
+
+- **Goal:** Let two hosts reach each other without static routes between their networks. The two routers learn the networks from each other with iBGP, so both use the same AS number.
+- **Result:** The BGP session is established, each router has learned the other network (`proto bgp`), and ping works between the hosts. A TTL of 62 shows that the packets pass two routers.
+- **Skills:** Dynamic routing with BGP (iBGP, AS numbers), configuring FRRouting in `vtysh`, designing a four-VM lab with three separate networks, verifying with `show bgp summary` and the routing table.
+- **Tools:** VMware Workstation, Ubuntu, FRRouting, `ip`, `ping`.
 
 ## Topology
 
