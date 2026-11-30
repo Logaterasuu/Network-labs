@@ -1,13 +1,13 @@
 # Network services lab
 
-> Work in progress. Sections are added as I build each part.
+> Three Ubuntu Server VMs on an isolated network: a web server (HTTP and HTTPS), a DNS server and a time server, with the traffic captured and compared in Wireshark.
 
 ## At a glance
 
-- **Goal:** Build a small client-server lab where a web server, a DNS server and a client talk to each other, and follow the traffic in Wireshark. The parts are a web server over HTTP and HTTPS, DNS and NTP.
-- **Result so far:** Three Ubuntu Server VMs (`web`, `dns` and `client`) on an isolated lab network, each with a fixed IP address. `web` serves a page with nginx over HTTP and over HTTPS (self-signed certificate), and I captured both in Wireshark to compare plain text with encrypted traffic.
-- **Skills:** Building an isolated lab network in VMware, fixed IP addresses with netplan, cloning VMs, testing with ping and curl, Linux services, TLS certificates with openssl, packet analysis in Wireshark.
-- **Tools:** VMware Workstation, Ubuntu Server 26.04, netplan, nginx, openssl, `ping`, `curl`, `ss`, Wireshark.
+- **Goal:** Build a small client-server lab where a web server, a DNS server and a client talk to each other, and follow the traffic in Wireshark.
+- **Result:** `web` serves a page over HTTP and HTTPS (self-signed certificate), `dns` is a DNS server (dnsmasq) and a time server (chrony), and `client` uses all of them. Each protocol is captured, so plain-text and encrypted traffic can be compared.
+- **Skills:** Isolated lab networks in VMware, fixed IPs with netplan, Linux services, TLS certificates with openssl, DNS and NTP configuration, troubleshooting with `dig` and `chronyc`, packet analysis in Wireshark.
+- **Tools:** VMware Workstation, Ubuntu Server 26.04, netplan, nginx, openssl, dnsmasq, chrony, `curl`, `dig`, `ss`, Wireshark.
 
 ## Topology
 
@@ -21,30 +21,29 @@
 | Machine | Role | IP address |
 |---|---|---|
 | `web` | Web server (nginx) | 192.168.50.10/24 |
-| `dns` | DNS server (added later) | 192.168.50.11/24 |
+| `dns` | DNS server (dnsmasq) and time server (chrony) | 192.168.50.11/24 |
 | `client` | Tests everything | 192.168.50.20/24 |
+
+## What the captures showed
+
+| Service | Protocol and port | Visible on the network | In Wireshark |
+|---|---|---|---|
+| HTTP | TCP 80 | Everything, in plain text | TCP handshake, then `GET /` and `200 OK` ([request](screenshots/11-wireshark-http-get-request.png), [response](screenshots/12-wireshark-http-response.png)) |
+| HTTPS | TCP 443, TLS 1.3 | Only addresses, ports, sizes and timing | TCP handshake, `Client Hello`, `Server Hello`, then only `Application Data` ([handshake](screenshots/13-wireshark-https-handshake.png), [encrypted data](screenshots/14-wireshark-https-encrypted-data.png)) |
+| DNS | UDP 53 | Every name that is looked up | One query and one response ([capture](screenshots/20-wireshark-dns-query-response.png)) |
+| NTP | UDP 123 | The time exchange | A client and a server packet, repeated every 64 seconds ([capture](screenshots/24-wireshark-ntp-packets.png)) |
 
 ## Steps
 
-### 1. Base server and clones
+### 1. Build the lab
 
-I used Ubuntu Server and not the desktop version, because it has no graphical interface, needs less memory, is closer to a real server and sends less background traffic into my captures. I made one base VM with the tools all three machines need (`curl`, `dig`, `tcpdump` and `open-vm-tools`), shut it down and cloned it three times. I named the clones after their roles and set the hostnames to match.
+I used Ubuntu Server and not the desktop version: no graphical interface, less memory, closer to a real server and less background traffic in my captures. I made one base VM with the tools all machines need (`curl`, `dig`, `tcpdump`, `open-vm-tools`), cloned it three times and set the hostnames, for example `sudo hostnamectl set-hostname web` ([VM library](screenshots/01-vm-library.png)).
 
-```
-sudo hostnamectl set-hostname web
-```
-
-![The VMware library with the three lab VMs](screenshots/01-vm-library.png)
-
-### 2. The lab network
-
-I wanted the VMs on a network of their own, so the traffic is isolated and Wireshark can capture it on my computer without touching my real network. I used VMware's host-only network `VMnet1` with the subnet `192.168.50.0/24`, and turned off VMware's DHCP service, because I set every address myself.
+The VMs sit on VMware's host-only network `VMnet1` (`192.168.50.0/24`) with VMware's DHCP turned off, so the traffic is isolated and Wireshark can capture it on my computer without touching my real network.
 
 ![VMnet1 in the Virtual Network Editor](screenshots/02-virtual-network-editor.png)
 
-### 3. Fixed IP addresses
-
-On Ubuntu Server the network is set in a netplan file. The installer's file picks the network card by its MAC address, but a clone gets a new MAC, so the file did not match and the card had no IPv4 address. I replaced it with a config that picks the card by its name, `ens33`:
+Each VM gets a fixed address in its netplan file. The file picks the card by name (`ens33`), here for `web`:
 
 ```
 network:
@@ -57,60 +56,21 @@ network:
         - 192.168.50.10/24
 ```
 
-![The netplan config for web](screenshots/03-web-netplan-config.png)
-
-I applied it with `sudo netplan try`, which rolls the change back after two minutes unless I confirm it, so a typo cannot lock me out. I did the same on `dns` and `client` with their own addresses, and checked each one with `ip -br a`.
-
-![web with 192.168.50.10](screenshots/04-web-ip.png)
-![dns with 192.168.50.11](screenshots/05-dns-ip.png)
-![client with 192.168.50.20](screenshots/06-client-ip.png)
-
-### 4. Testing the network
-
-From `client` I pinged both servers. All packets came back, so the lab network works.
-
-```
-ping -c 3 192.168.50.10
-ping -c 3 192.168.50.11
-```
+I applied it with `sudo netplan try`, which rolls back after two minutes unless I confirm, so a typo cannot lock me out. I checked each machine with `ip -br a` ([web](screenshots/04-web-ip.png), [dns](screenshots/05-dns-ip.png), [client](screenshots/06-client-ip.png), [web's netplan file](screenshots/03-web-netplan-config.png)). Then `client` pinged both servers:
 
 ![Ping from client to web and dns](screenshots/07-ping-client-to-web-and-dns.png)
 
-### 5. The web server over HTTP
+### 2. Web server over HTTP
 
-nginx is installed on `web`. I checked which ports it listens on with `ss`. The flags are `t` for TCP, `l` for listening, `n` for numeric and `p` for the process name, and `sudo` is needed to see the process.
+nginx listens on port 80 on all addresses (`sudo ss -tlnp`, [screenshot](screenshots/08-ss-listening-ports.png)), and `curl http://192.168.50.10` from `client` returns the page ([screenshot](screenshots/09-curl-client-to-web.png)).
 
-```
-sudo ss -tlnp
-```
-
-![Listening ports on web](screenshots/08-ss-listening-ports.png)
-
-Port 80 is open on all addresses (`0.0.0.0`), so other machines can reach it. From `client` I fetched the page with curl:
-
-```
-curl http://192.168.50.10
-```
-
-![curl from client to web](screenshots/09-curl-client-to-web.png)
-
-### 6. Capturing the HTTP traffic
-
-I captured on the `VMware Network Adapter VMnet1` adapter in Wireshark, with the display filter `tcp.port == 80`, and ran the curl command again. The capture shows the TCP three-way handshake (`SYN`, `SYN/ACK`, `ACK`), then the HTTP request and response, then the connection closing with `FIN`.
-
-![TCP handshake and HTTP in Wireshark](screenshots/10-wireshark-http-handshake.png)
-
-The request is plain text. Anyone on the network can read the host, the path and that the client is curl:
+I captured on the `VMware Network Adapter VMnet1` adapter with the filter `tcp.port == 80`. The capture shows the TCP handshake (`SYN`, `SYN/ACK`, `ACK`), the request and response, and the closing `FIN` packets ([packet list](screenshots/10-wireshark-http-handshake.png)). The request is plain text, including the host, the path and the client (curl):
 
 ![The HTTP GET request](screenshots/11-wireshark-http-get-request.png)
 
-So is the response, with the server software (nginx), the headers and the page itself:
+### 3. Web server over HTTPS
 
-![The HTTP response](screenshots/12-wireshark-http-response.png)
-
-### 7. HTTPS with a self-signed certificate
-
-I made a certificate and a private key with openssl. `-x509` makes a self-signed certificate directly, `-nodes` leaves the key without a password so nginx can start by itself, and the key is only readable by root.
+I made a self-signed certificate with openssl. `-nodes` leaves the key without a password so nginx can start by itself, and the key file is only readable by root.
 
 ```
 sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
@@ -118,7 +78,7 @@ sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
   -subj "/CN=web.lab.local"
 ```
 
-Then I added a second `server` block to `/etc/nginx/sites-available/default` that listens on port 443 with TLS, checked the syntax with `sudo nginx -t` and applied it with `sudo systemctl reload nginx`:
+I added a second `server` block to `/etc/nginx/sites-available/default`, checked it with `sudo nginx -t` and applied it with `sudo systemctl reload nginx`:
 
 ```
 server {
@@ -133,29 +93,93 @@ server {
 }
 ```
 
-From `client` I fetched the page over HTTPS. The `-k` flag tells curl to accept a certificate it cannot verify, because nobody trusted has signed mine:
-
-```
-curl -k https://192.168.50.10
-```
-
-In Wireshark (`tcp.port == 443`) the order is: TCP handshake, then the TLS handshake (`Client Hello` and `Server Hello`), then only `Application Data`. There is no readable `GET` anywhere.
-
-![TCP and TLS handshake in Wireshark](screenshots/13-wireshark-https-handshake.png)
-
-Inside one of the `Application Data` packets the content is only encrypted bytes. The same page that was readable in step 6 is now hidden:
+`curl -k https://192.168.50.10` fetches the page. `-k` is needed because nobody trusted has signed my certificate. In the capture (`tcp.port == 443`) the order is: TCP handshake, TLS handshake, then only `Application Data`. There is no readable `GET` anywhere ([handshake](screenshots/13-wireshark-https-handshake.png)). The same page that was readable over HTTP is now encrypted bytes:
 
 ![Encrypted application data](screenshots/14-wireshark-https-encrypted-data.png)
 
+### 4. DNS with dnsmasq
+
+`dns` answers for the lab domain. `systemd-resolved` already holds port 53 on `127.0.0.53` and `127.0.0.54`, so dnsmasq listens only on the lab address and both can run side by side. `/etc/dnsmasq.d/lab.conf`:
+
+```
+listen-address=192.168.50.11
+bind-interfaces
+no-resolv
+local=/lab.local/
+host-record=web.lab.local,192.168.50.10
+host-record=dns.lab.local,192.168.50.11
+host-record=client.lab.local,192.168.50.20
+```
+
+`no-resolv` is there because the lab has no internet and so no upstream servers. I checked the config with `sudo dnsmasq --test` and the ports with `sudo ss -tulnp | grep :53`:
+
+![dnsmasq and systemd-resolved sharing port 53](screenshots/15-dns-listening-ports.png)
+
+`dig @192.168.50.11 web.lab.local` from `client` returns `NOERROR` and the right address. The `aa` flag shows the answer came from the server's own records:
+
+![dig web.lab.local](screenshots/16-dig-web-lab-local.png)
+
+A name outside the lab (`google.com`) gets `REFUSED`, which is correct without an upstream ([screenshot](screenshots/17-dig-google-refused.png)).
+
+To make `client` use the server by default, I added a `nameservers` section to its netplan file, at the same level as `addresses`:
+
+```
+      nameservers:
+        addresses:
+          - 192.168.50.11
+        search:
+          - lab.local
+```
+
+Now `dig web.lab.local` and `curl http://web.lab.local` work without extra options ([dig](screenshots/18-dig-default-resolver.png), [curl](screenshots/19-curl-by-name.png)). In `dig` the `SERVER` line shows `127.0.0.53`: the client's own `systemd-resolved` gets the question first and forwards it to `192.168.50.11`. In Wireshark (`udp.port == 53`) the lookup is one UDP query and one response, both in plain text. The client uses a random port and the server uses port 53:
+
+![DNS query and response in Wireshark](screenshots/20-wireshark-dns-query-response.png)
+
+### 5. Time with chrony
+
+`dns` is also the time server. With no internet it serves its own clock, so the lab machines agree with each other. `/etc/chrony/conf.d/lab.conf` on `dns`:
+
+```
+allow 192.168.50.0/24
+local stratum 10
+```
+
+`allow` lets the lab subnet ask for the time, and `local stratum 10` hands out the local clock when there is no upstream source. chrony listens on UDP port 123 ([screenshot](screenshots/21-ntp-server-on-dns.png)). On `client`, `/etc/chrony/conf.d/lab.conf` contains:
+
+```
+server 192.168.50.11 iburst prefer
+```
+
+At first the client reached the server but did not use it (see the first item under "Problems I ran into"). After the fix `chronyc sources` shows `^*`, the stratum is 11 (one more than the server) and the offset is a few microseconds:
+
+![The client is synchronised](screenshots/23-chrony-synchronised.png)
+
+In Wireshark (`udp.port == 123`) each time check is a client packet and a server packet of 90 bytes. After the quick burst at the start the client asks every 64 seconds, which matches the poll value 6 (2 to the power of 6). The server's reply shows its stratum, its reference ID (`127.127.1.1`, the local clock) and the timestamps ([reply](screenshots/25-wireshark-ntp-server-reply.png)):
+
+![NTP packets in Wireshark](screenshots/24-wireshark-ntp-packets.png)
+
+## Problems I ran into
+
+- **Clones had no IPv4 address.** The installer's netplan file matches the network card by MAC address, and a clone gets a new MAC. Matching on the interface name (`ens33`) fixed it.
+- **Port 53 was already in use.** `systemd-resolved` holds it on the loopback addresses, and dnsmasq wants all addresses. `listen-address` and `bind-interfaces` limit dnsmasq to the lab address.
+- **chrony would not use the time server.** `chronyc sources` showed `^-` and `sudo chronyc selectdata -v` showed `W` (waits for others). `chronyc activity` showed 10 sources with unknown address ([screenshot](screenshots/22-chrony-unknown-sources.png)): Ubuntu's default config lists public NTP pools that cannot be reached without internet, and chrony kept waiting for them. I disabled the pool file by renaming it, which is easy to undo. This is only for an offline lab.
+
+  ```
+  sudo mv /etc/chrony/sources.d/ubuntu-ntp-pools.sources /etc/chrony/sources.d/ubuntu-ntp-pools.sources.disabled
+  sudo systemctl restart chrony
+  ```
+- **Indentation in the netplan file.** My first `nameservers` section was indented one level too far, which would have made it part of the address entry. YAML uses indentation for structure, so it must line up with `addresses`.
+
 ## What I learned
 
-- A clone gets a new MAC address, so a network config that matches on MAC address stops working on the clone. Matching on the interface name works.
-- `netplan try` applies a change with an automatic rollback, which is safer than `netplan apply` on a machine I can only reach through its own network.
-- With DHCP turned off, every machine needs a fixed address, and the two servers and the client must be in the same subnet to reach each other.
-- The IPv6 address of a network card is built from its MAC address, so I blurred it in the screenshots.
-- HTTP is plain text: the request, the headers and the page can all be read from a capture. HTTPS keeps the IP addresses, ports, packet sizes and timing visible, but hides the URL, the headers and the content.
-- A TLS connection starts with the normal TCP handshake, then the TLS handshake, and only then the HTTP traffic. With TLS 1.3 even the certificate exchange is encrypted.
+- HTTP, DNS and NTP are readable by anyone on the network. HTTPS still shows addresses, ports, sizes and timing, but hides the URL, the headers and the content. With TLS 1.3 even the certificate exchange is encrypted.
+- A TLS connection starts with the normal TCP handshake, then the TLS handshake, and only then the HTTP traffic.
 - A self-signed certificate gives encryption but no proof of who the server is, which is why curl needs `-k`.
-- `sudo nginx -t` checks a config before it is applied, so a typo does not take the site down.
+- Two services can use the same port if they listen on different addresses, like dnsmasq and `systemd-resolved` on port 53.
+- A DNS lookup is a short UDP exchange. `NOERROR` means a good answer and `REFUSED` means the server will not resolve that name. A client normally asks its local resolver, which forwards the question.
+- I used `.local` for the lab names, but it is reserved for multicast DNS and `dig` warns about it. For a real network `.home.arpa` or `.test` is better.
+- NTP uses UDP port 123. Stratum is the distance from a real clock, and a client is one stratum higher than its server.
+- The IPv6 address of a network card is built from its MAC address, so I blurred it, and the MAC addresses, in the screenshots.
+- `sudo nginx -t`, `dnsmasq --test` and `netplan try` check a change before it takes effect.
 
 The capture files themselves are not in the repo.
