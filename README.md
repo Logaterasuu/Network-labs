@@ -18,7 +18,7 @@ Hands-on labs from my networking course (YH IT security specialist programme). E
 | [Static routing](Static-routing/) | Three VMs where one acts as a router between two networks, tested with ping | Static routes, IP forwarding, troubleshooting |
 | [iBGP routing](iBGP-routing/) | Four VMs where two routers learn each other's networks with iBGP and FRRouting | BGP, FRRouting, multi-network design |
 | [Wireshark capture](Wireshark-capture/) | Captured ARP, DHCP and a TCP handshake on my own network | Packet analysis, ARP, DHCP, TCP |
-| [Network services](Network-services/) | In progress: a client-server lab with a web server (nginx), checked with `ss` and `curl`. HTTPS, DNS and NTP are added as I build them | Linux services, ports and sockets, HTTP |
+| [Network services](Network-services/) | In progress: a client-server lab on three Ubuntu Server VMs (web, DNS and client) on an isolated network. The web server, HTTPS, DNS and NTP are added as I build them | Lab building, fixed IPs with netplan, Linux services |
 
 Each lab starts with an **At a glance** summary of the goal, the result, the skills and the tools, followed by the steps with commands and screenshots.
 
