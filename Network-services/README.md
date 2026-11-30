@@ -5,9 +5,9 @@
 ## At a glance
 
 - **Goal:** Build a small client-server lab where a web server, a DNS server and a client talk to each other, and follow the traffic in Wireshark. The parts are a web server over HTTP and HTTPS, DNS and NTP.
-- **Result so far:** Three Ubuntu Server VMs (`web`, `dns` and `client`) on an isolated lab network, each with a fixed IP address. The client reaches both servers with ping, and nginx is installed on `web`.
-- **Skills:** Building an isolated lab network in VMware, fixed IP addresses with netplan, cloning VMs, testing with ping, Linux services.
-- **Tools:** VMware Workstation, Ubuntu Server 26.04, netplan, nginx, `ping`.
+- **Result so far:** Three Ubuntu Server VMs (`web`, `dns` and `client`) on an isolated lab network, each with a fixed IP address. `web` serves a page with nginx over HTTP and over HTTPS (self-signed certificate), and I captured both in Wireshark to compare plain text with encrypted traffic.
+- **Skills:** Building an isolated lab network in VMware, fixed IP addresses with netplan, cloning VMs, testing with ping and curl, Linux services, TLS certificates with openssl, packet analysis in Wireshark.
+- **Tools:** VMware Workstation, Ubuntu Server 26.04, netplan, nginx, openssl, `ping`, `curl`, `ss`, Wireshark.
 
 ## Topology
 
@@ -76,11 +76,86 @@ ping -c 3 192.168.50.11
 
 ![Ping from client to web and dns](screenshots/07-ping-client-to-web-and-dns.png)
 
+### 5. The web server over HTTP
+
+nginx is installed on `web`. I checked which ports it listens on with `ss`. The flags are `t` for TCP, `l` for listening, `n` for numeric and `p` for the process name, and `sudo` is needed to see the process.
+
+```
+sudo ss -tlnp
+```
+
+![Listening ports on web](screenshots/08-ss-listening-ports.png)
+
+Port 80 is open on all addresses (`0.0.0.0`), so other machines can reach it. From `client` I fetched the page with curl:
+
+```
+curl http://192.168.50.10
+```
+
+![curl from client to web](screenshots/09-curl-client-to-web.png)
+
+### 6. Capturing the HTTP traffic
+
+I captured on the `VMware Network Adapter VMnet1` adapter in Wireshark, with the display filter `tcp.port == 80`, and ran the curl command again. The capture shows the TCP three-way handshake (`SYN`, `SYN/ACK`, `ACK`), then the HTTP request and response, then the connection closing with `FIN`.
+
+![TCP handshake and HTTP in Wireshark](screenshots/10-wireshark-http-handshake.png)
+
+The request is plain text. Anyone on the network can read the host, the path and that the client is curl:
+
+![The HTTP GET request](screenshots/11-wireshark-http-get-request.png)
+
+So is the response, with the server software (nginx), the headers and the page itself:
+
+![The HTTP response](screenshots/12-wireshark-http-response.png)
+
+### 7. HTTPS with a self-signed certificate
+
+I made a certificate and a private key with openssl. `-x509` makes a self-signed certificate directly, `-nodes` leaves the key without a password so nginx can start by itself, and the key is only readable by root.
+
+```
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /etc/ssl/private/web.key -out /etc/ssl/certs/web.crt \
+  -subj "/CN=web.lab.local"
+```
+
+Then I added a second `server` block to `/etc/nginx/sites-available/default` that listens on port 443 with TLS, checked the syntax with `sudo nginx -t` and applied it with `sudo systemctl reload nginx`:
+
+```
+server {
+    listen 443 ssl;
+    server_name web.lab.local;
+
+    ssl_certificate     /etc/ssl/certs/web.crt;
+    ssl_certificate_key /etc/ssl/private/web.key;
+
+    root /var/www/html;
+    index index.nginx-debian.html;
+}
+```
+
+From `client` I fetched the page over HTTPS. The `-k` flag tells curl to accept a certificate it cannot verify, because nobody trusted has signed mine:
+
+```
+curl -k https://192.168.50.10
+```
+
+In Wireshark (`tcp.port == 443`) the order is: TCP handshake, then the TLS handshake (`Client Hello` and `Server Hello`), then only `Application Data`. There is no readable `GET` anywhere.
+
+![TCP and TLS handshake in Wireshark](screenshots/13-wireshark-https-handshake.png)
+
+Inside one of the `Application Data` packets the content is only encrypted bytes. The same page that was readable in step 6 is now hidden:
+
+![Encrypted application data](screenshots/14-wireshark-https-encrypted-data.png)
+
 ## What I learned
 
 - A clone gets a new MAC address, so a network config that matches on MAC address stops working on the clone. Matching on the interface name works.
 - `netplan try` applies a change with an automatic rollback, which is safer than `netplan apply` on a machine I can only reach through its own network.
 - With DHCP turned off, every machine needs a fixed address, and the two servers and the client must be in the same subnet to reach each other.
 - The IPv6 address of a network card is built from its MAC address, so I blurred it in the screenshots.
+- HTTP is plain text: the request, the headers and the page can all be read from a capture. HTTPS keeps the IP addresses, ports, packet sizes and timing visible, but hides the URL, the headers and the content.
+- A TLS connection starts with the normal TCP handshake, then the TLS handshake, and only then the HTTP traffic. With TLS 1.3 even the certificate exchange is encrypted.
+- A self-signed certificate gives encryption but no proof of who the server is, which is why curl needs `-k`.
+- `sudo nginx -t` checks a config before it is applied, so a typo does not take the site down.
 
 The capture files themselves are not in the repo.
