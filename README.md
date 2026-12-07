@@ -20,6 +20,7 @@ Hands-on labs from my networking course (YH IT security specialist programme). E
 | [iBGP routing](iBGP-routing/) | Four VMs where two routers learn each other's networks with iBGP and FRRouting | BGP, FRRouting, multi-network design |
 | [Wireshark capture](Wireshark-capture/) | Captured ARP, DHCP and a TCP handshake on my own network | Packet analysis, ARP, DHCP, TCP |
 | [Network services](Network-services/) | A client-server lab on three Ubuntu Server VMs (web, DNS and client) on an isolated network: an nginx web server over HTTP and HTTPS, a DNS server with dnsmasq and a time server with chrony, each captured and analysed in Wireshark | Lab building, netplan, nginx, TLS, DNS, NTP, Wireshark |
+| [Firewall and DMZ](Firewall-DMZ/) (in progress) | Four VMs on three isolated networks (LAN, DMZ and outside) with a Linux router in the middle, built so a firewall can be added and tested from every zone | Network segmentation, IP forwarding, netplan, routing between zones |
 
 Each lab starts with an **At a glance** summary of the goal, the result, the skills and the tools, followed by the steps with commands and screenshots.
 
